@@ -1,0 +1,34 @@
+:root{--bg:#fff;--tx:#111;--mu:#555;--lb:#444;--bd:#999;--bd2:#777;--bd3:#bbb;--bt:#f2f2f2;--tab:#eee;--th:#e6e6e6;--pb:#222;--pt:#fff;--bad:#a00;--hr:#ccc;color-scheme:light}
+:root[data-theme="dark"]{--bg:#16181c;--tx:#e6e6e6;--mu:#a0a4ab;--lb:#b5b9c0;--bd:#555;--bd2:#666;--bd3:#555;--bt:#262a30;--tab:#202328;--th:#2a2e35;--pb:#e6e6e6;--pt:#111;--bad:#ff7b6e;--hr:#3a3e45;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 Arial,Helvetica,sans-serif;color:var(--tx);background:var(--bg)}
+header{border-bottom:1px solid var(--bd);padding:10px 16px 0}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px}
+h1{font-size:18px;margin:0}
+h2{font-size:16px;margin:0 0 10px}
+main{max-width:1000px;margin:0 auto;padding:16px}
+nav{display:flex;gap:2px;flex-wrap:wrap}
+nav button{border:1px solid var(--bd);border-bottom:none;background:var(--tab);padding:7px 14px;cursor:pointer;font:inherit}
+nav button.on{background:var(--bg);font-weight:bold;position:relative;top:1px}
+button,select,input,textarea{font:inherit;border:1px solid var(--bd2);padding:5px 8px;background:var(--bg);color:var(--tx)}
+button{cursor:pointer;background:var(--bt)}
+button.p{background:var(--pb);color:var(--pt);border-color:var(--pb)}
+button.x{color:var(--bad)}
+label{display:block;font-size:12px;color:var(--lb);margin-bottom:8px}
+label input,label select,label textarea{display:block;width:100%;margin-top:2px}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:0 14px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:8px 0}
+.row>label{flex:1;min-width:150px;margin:0}
+.sc{overflow-x:auto;margin:8px 0}
+table{border-collapse:collapse;width:100%}
+th,td{border:1px solid var(--bd2);padding:4px 6px;text-align:center;font-size:13px}
+th{background:var(--th)}
+td.l,th.l{text-align:left}
+td input{width:100%;min-width:60px;text-align:center;padding:3px;border:1px solid var(--bd3)}
+.mu{color:var(--mu);font-size:13px}
+.bad{color:var(--bad);border-color:var(--bad)}
+.hd{display:flex;align-items:center;gap:14px;border-bottom:2px solid var(--tx);padding-bottom:8px;margin:12px 0}
+.hd img{max-height:70px;max-width:120px;background:#fff;padding:2px}
+.hd div{flex:1;text-align:center}
+.sum{display:flex;gap:24px;flex-wrap:wrap;font-weight:bold;margin:10px 0 4px}
+hr{border:0;border-top:1px solid var(--hr);margin:16px 0}
