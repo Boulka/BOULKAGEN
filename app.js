@@ -3,7 +3,7 @@
 const KEY = "bulletins_v2";
 const TR = ["T1", "T2", "T3"];
 const TN = { T1: "1er Trimestre", T2: "2e Trimestre", T3: "3e Trimestre", A: "Bulletin annuel" };
-const TABS = [["p", "Paramètres"], ["m", "Matières"], ["e", "Élèves"], ["n", "Notes"], ["b", "Bulletins"]];
+const TABS = [["p", "Paramètres"], ["m", "Matières"], ["e", "Élèves"], ["n", "Notes"], ["b", "Bulletins"], ["x", "BAC"]];
 const $ = id => document.getElementById(id);
 const uid = () => Math.random().toString(36).slice(2, 9);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -20,7 +20,7 @@ function def() {
     s: { ministere: "MINISTÈRE DE L’ÉDUCATION NATIONALE", ecole: "Nom de l’école", annee: "2026-2027", classe: "", ville: "Bamako", titre: "Le Directeur", nom: "", pied: "Adresse / Tél. de l’école" },
     logo: null,
     subj: [["Mathématiques", 4], ["Français", 4], ["Anglais", 2], ["Histoire-Géographie", 2], ["SVT", 2], ["Physique-Chimie", 2], ["EPS", 1], ["ECM", 1]].map(([n, c]) => ({ id: uid(), n, c })),
-    el: [], notes: { T1: {}, T2: {}, T3: {} }, obs: { T1: {}, T2: {}, T3: {}, A: {} }
+    el: [], notes: { T1: {}, T2: {}, T3: {} }, obs: { T1: {}, T2: {}, T3: {}, A: {} }, bac: { grades: {}, coeffs: {} }
   };
 }
 function fix(x) { // accepte aussi les anciennes sauvegardes (sans trimestres)
@@ -30,6 +30,10 @@ function fix(x) { // accepte aussi les anciennes sauvegardes (sans trimestres)
   TR.forEach(t => x.notes[t] = x.notes[t] || {});
   TR.concat("A").forEach(t => x.obs[t] = x.obs[t] || {});
   x.logo = x.logo || null;
+  x.bac = x.bac || { grades: {}, coeffs: {} };
+  x.bac.grades = x.bac.grades || {};
+  x.bac.coeffs = x.bac.coeffs || {};
+  x.subj.forEach(s => { if (x.bac.coeffs[s.id] == null) x.bac.coeffs[s.id] = s.c; });
   return x;
 }
 let D = null;
@@ -112,7 +116,7 @@ let tab = "p", selT = "T1", selS = null, selE = null, selP = "T1";
 function draw() {
   $("nav").innerHTML = TABS.map(([k, l]) => `<button class="${k === tab ? "on" : ""}" data-k="${k}">${l}</button>`).join("");
   $("nav").querySelectorAll("button").forEach(b => b.onclick = () => { tab = b.dataset.k; draw(); });
-  ({ p: vP, m: vM, e: vE, n: vN, b: vB })[tab]();
+  ({ p: vP, m: vM, e: vE, n: vN, b: vB, x: vBac })[tab]();
 }
 
 function vP() {
@@ -235,6 +239,69 @@ function vB() {
   $("ob").oninput = ev => { D.obs[selP][e.id] = ev.target.value; save(); };
   $("e1").onclick = () => { const d = newDoc(); page(d, e, C, selP); give("Bulletin " + selP + " - " + e.n + ".pdf", d.output("arraybuffer")); };
   $("ea").onclick = () => { const d = newDoc(); D.el.forEach((x, i) => { if (i) d.addPage(); page(d, x, C, selP); }); give("Bulletins " + selP + " - " + (S.classe || "classe") + ".pdf", d.output("arraybuffer")); };
+}
+
+function vBac() {
+  if (!D.el.length || !D.subj.length) {
+    $("v").innerHTML = "<p>Ajoute d’abord des matières et des élèves pour saisir les résultats du BAC.</p>";
+    return;
+  }
+  if (!D.el.some(x => x.id === selE)) selE = D.el[0].id;
+  const e = D.el.find(x => x.id === selE);
+  D.bac.grades = D.bac.grades || {};
+  D.bac.coeffs = D.bac.coeffs || {};
+  const rows = D.subj.map(s => {
+    const c = D.bac.coeffs[s.id] == null ? s.c : D.bac.coeffs[s.id];
+    const n = (D.bac.grades[s.id] || {})[e.id] ?? "";
+    return { s, c, n };
+  });
+  const totalCoef = rows.reduce((a, r) => a + (num(r.c) > 0 ? num(r.c) : 0), 0);
+  const totalPoints = rows.reduce((a, r) => a + (num(r.n) != null && num(r.c) > 0 ? num(r.n) * num(r.c) : 0), 0);
+  const filled = rows.filter(r => num(r.n) != null && num(r.c) > 0);
+  const coefSaisi = filled.reduce((a, r) => a + num(r.c), 0);
+  const pointsSaisis = filled.reduce((a, r) => a + num(r.n) * num(r.c), 0);
+  const avg = coefSaisi > 0 ? pointsSaisis / coefSaisi : null;
+  const annual = calcA().per[e.id]?.mg ?? null;
+  const bacMeans = D.el.map(x => {
+    let p = 0, c = 0;
+    D.subj.forEach(s => {
+      const n = num((D.bac.grades[s.id] || {})[x.id]);
+      const k = num(D.bac.coeffs[s.id] == null ? s.c : D.bac.coeffs[s.id]);
+      if (n != null && k > 0) { p += n * k; c += k; }
+    });
+    return c > 0 ? p / c : null;
+  }).filter(x => x != null);
+  const classBac = bacMeans.length ? mean(bacMeans) : null;
+  $("v").innerHTML = `<h2>Résultats du Baccalauréat</h2>
+    <p class="mu">Ce module est indépendant des notes de classe : une seule note du BAC sur 20 par matière. Les coefficients du BAC sont réglables séparément des coefficients utilisés pour les bulletins scolaires.</p>
+    <div class="row"><label>Élève<select id="be">${D.el.map(x => `<option value="${x.id}"${x.id === selE ? " selected" : ""}>${esc(x.n)}</option>`).join("")}</select></label></div>
+    <div class="sc"><table><thead><tr><th class="l">Matière</th><th>Note BAC /20</th><th>Coefficient BAC</th><th>Points</th></tr></thead>
+    <tbody>${rows.map(r => `<tr data-s="${r.s.id}"><td class="l">${esc(r.s.n)}</td><td><input class="bn" inputmode="decimal" value="${esc(r.n)}" placeholder="—"></td><td><input class="bc" inputmode="decimal" value="${esc(r.c)}"></td><td class="bp">${num(r.n) != null && num(r.c) > 0 ? f2(num(r.n) * num(r.c)) : "—"}</td></tr>`).join("")}</tbody></table></div>
+    <div class="sum"><span>Moyenne d'admission au BAC : <strong id="bavg">${avg == null ? "—" : f2(avg) + " / 20"}</strong></span>
+    <span>Moyenne annuelle en classe : <strong>${annual == null ? "—" : f2(annual) + " / 20"}</strong></span></div>
+    <p class="mu">Moyenne BAC de la classe (élèves ayant au moins une note saisie) : ${classBac == null ? "—" : f2(classBac) + " / 20"} · Coefficients comptabilisés pour cet élève : ${f2(coefSaisi)} · Total des points : ${f2(pointsSaisis)}</p>
+    <p class="mu">La moyenne BAC est calculée ainsi : somme(note BAC × coefficient BAC) ÷ somme des coefficients des matières notées.</p>`;
+  $("be").onchange = ev => { selE = ev.target.value; vBac(); };
+  $("v").querySelectorAll("tr[data-s]").forEach(tr => {
+    const sid = tr.dataset.s, note = tr.querySelector(".bn"), coef = tr.querySelector(".bc");
+    const update = () => {
+      const n = num(note.value), c = num(coef.value);
+      note.classList.toggle("bad", n != null && (n < 0 || n > 20));
+      coef.classList.toggle("bad", c != null && c < 0);
+      D.bac.grades[sid] = D.bac.grades[sid] || {};
+      D.bac.grades[sid][e.id] = note.value;
+      D.bac.coeffs[sid] = c == null ? 0 : c;
+      save();
+      tr.querySelector(".bp").textContent = n != null && c > 0 ? f2(n * c) : "—";
+      const valid = D.subj.map(x => ({ n: num((D.bac.grades[x.id] || {})[e.id]), c: num(D.bac.coeffs[x.id]) }))
+        .filter(x => x.n != null && x.c > 0);
+      const sumC = valid.reduce((a, x) => a + x.c, 0);
+      const sumP = valid.reduce((a, x) => a + x.n * x.c, 0);
+      $("bavg").textContent = sumC > 0 ? f2(sumP / sumC) + " / 20" : "—";
+    };
+    note.oninput = update;
+    coef.oninput = update;
+  });
 }
 
 /* ---------- PDF ---------- */
