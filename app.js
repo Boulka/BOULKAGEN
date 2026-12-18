@@ -275,6 +275,7 @@ function vBac() {
   $("v").innerHTML = `<h2>Résultats du Baccalauréat</h2>
     <p class="mu">Ce module est indépendant des notes de classe : une seule note du BAC sur 20 par matière. Les coefficients du BAC sont réglables séparément des coefficients utilisés pour les bulletins scolaires.</p>
     <div class="row"><label>Élève<select id="be">${D.el.map(x => `<option value="${x.id}"${x.id === selE ? " selected" : ""}>${esc(x.n)}</option>`).join("")}</select></label></div>
+    <div class="row"><button class="p" id="bacPdf">Télécharger le relevé BAC de cet élève (PDF)</button><button id="bacPdfAll">Télécharger les relevés BAC de la classe (PDF)</button></div>
     <div class="sc"><table><thead><tr><th class="l">Matière</th><th>Note BAC /20</th><th>Coefficient BAC</th><th>Points</th></tr></thead>
     <tbody>${rows.map(r => `<tr data-s="${r.s.id}"><td class="l">${esc(r.s.n)}</td><td><input class="bn" inputmode="decimal" value="${esc(r.n)}" placeholder="—"></td><td><input class="bc" inputmode="decimal" value="${esc(r.c)}"></td><td class="bp">${num(r.n) != null && num(r.c) > 0 ? f2(num(r.n) * num(r.c)) : "—"}</td></tr>`).join("")}</tbody></table></div>
     <div class="sum"><span>Moyenne d'admission au BAC : <strong id="bavg">${avg == null ? "—" : f2(avg) + " / 20"}</strong></span>
@@ -282,6 +283,8 @@ function vBac() {
     <p class="mu">Moyenne BAC de la classe (élèves ayant au moins une note saisie) : ${classBac == null ? "—" : f2(classBac) + " / 20"} · Coefficients comptabilisés pour cet élève : ${f2(coefSaisi)} · Total des points : ${f2(pointsSaisis)}</p>
     <p class="mu">La moyenne BAC est calculée ainsi : somme(note BAC × coefficient BAC) ÷ somme des coefficients des matières notées.</p>`;
   $("be").onchange = ev => { selE = ev.target.value; vBac(); };
+  $("bacPdf").onclick = () => exportBacPdf(false);
+  $("bacPdfAll").onclick = () => exportBacPdf(true);
   $("v").querySelectorAll("tr[data-s]").forEach(tr => {
     const sid = tr.dataset.s, note = tr.querySelector(".bn"), coef = tr.querySelector(".bc");
     const update = () => {
@@ -302,6 +305,68 @@ function vBac() {
     note.oninput = update;
     coef.oninput = update;
   });
+}
+
+/* ---------- Relevé BAC PDF ---------- */
+function bacResult(e) {
+  let points = 0, coef = 0;
+  const body = D.subj.map(s => {
+    const n = num((D.bac.grades[s.id] || {})[e.id]);
+    const k = num(D.bac.coeffs[s.id] == null ? s.c : D.bac.coeffs[s.id]);
+    const valid = n != null && n >= 0 && n <= 20 && k > 0;
+    if (valid) { points += n * k; coef += k; }
+    return [s.n, valid ? f2(n) : "—", k != null ? f2(k) : "—", valid ? f2(n * k) : "—"];
+  });
+  const avg = coef > 0 ? points / coef : null;
+  const annual = calcA().per[e.id]?.mg ?? null;
+  return { body, avg, annual, points, coef };
+}
+function pageBac(d, e, index) {
+  const S = D.s, R = bacResult(e), W = 210;
+  const T = (t, x, y, o) => d.text(String(t || ""), x, y, o);
+  const F = (w, z) => { d.setFont("helvetica", w); d.setFontSize(z); };
+  d.setTextColor(0);
+  if (D.logo) { const k = Math.min(36 / D.logo.w, 24 / D.logo.h); d.addImage(D.logo.u, "PNG", 12, 8, D.logo.w * k, D.logo.h * k); }
+  F("normal", 9); T(S.ministere, W / 2, 12, { align: "center" });
+  F("bold", 15); T(S.ecole, W / 2, 19, { align: "center" });
+  F("bold", 14); T("RELEVÉ DES NOTES DU BACCALAURÉAT", W / 2, 28, { align: "center" });
+  F("normal", 10); T("Session : " + (S.annee || ""), W / 2, 35, { align: "center" });
+  d.setDrawColor(120); d.rect(12, 40, 186, 18);
+  F("bold", 10); T("Candidat(e) :", 15, 47); T("Matricule :", 120, 47);
+  T("Classe :", 15, 54); T("N° :", 120, 54);
+  F("normal", 10); T(e.n, 42, 47); T(e.m || "—", 140, 47); T(S.classe || "—", 31, 54); T(String(index + 1), 130, 54);
+  d.autoTable({
+    startY: 64,
+    head: [["Matière", "Note BAC /20", "Coefficient", "Points obtenus"]],
+    body: R.body,
+    foot: [["TOTAL", "", f2(R.coef), f2(R.points)]],
+    theme: "grid", margin: { left: 12, right: 12 },
+    styles: { fontSize: 10, cellPadding: 2.8, halign: "center", lineColor: [120, 120, 120], lineWidth: .2, textColor: 20 },
+    headStyles: { fillColor: [55, 55, 55], textColor: 255, fontStyle: "bold" },
+    footStyles: { fillColor: [230, 230, 230], textColor: 0, fontStyle: "bold" },
+    columnStyles: { 0: { halign: "left", cellWidth: 76 } }
+  });
+  let y = d.lastAutoTable.finalY + 10;
+  d.setDrawColor(100); d.rect(12, y, 186, 28);
+  F("bold", 12); T("MOYENNE GÉNÉRALE AU BAC :", 16, y + 9);
+  F("bold", 16); T(R.avg == null ? "Non calculée" : f2(R.avg) + " / 20", 194, y + 19, { align: "right" });
+  y += 36;
+  F("normal", 10); T("Moyenne annuelle en classe :", 15, y);
+  F("bold", 10); T(R.annual == null ? "—" : f2(R.annual) + " / 20", 75, y);
+  F("normal", 9); T("Calcul : somme des (notes BAC × coefficients) ÷ somme des coefficients des matières notées.", 15, y + 9);
+  T((S.ville ? S.ville + ", " : "") + "le " + new Date().toLocaleDateString("fr-FR"), 198, 255, { align: "right" });
+  F("bold", 10); T(S.titre || "Le Directeur", 198, 263, { align: "right" });
+  F("normal", 9); T("(Signature et cachet)", 198, 269, { align: "right" });
+  F("bold", 10); T(S.nom || "", 198, 279, { align: "right" });
+  d.setDrawColor(150); d.line(12, 285, 198, 285); F("normal", 8.5); d.setTextColor(90); T(S.pied, W / 2, 290, { align: "center" });
+}
+function exportBacPdf(all) {
+  const list = all ? D.el : [D.el.find(x => x.id === selE)].filter(Boolean);
+  if (!list.length) { alert("Aucun élève à exporter."); return; }
+  const d = newDoc();
+  list.forEach((e, i) => { if (i) d.addPage(); pageBac(d, e, D.el.indexOf(e)); });
+  const name = all ? "Releves_BAC_" + (D.s.classe || "classe") + ".pdf" : "Releve_BAC_" + list[0].n + ".pdf";
+  give(name.replace(/[\\/:*?"<>|]/g, "_"), d.output("arraybuffer"));
 }
 
 /* ---------- PDF ---------- */
